@@ -1,0 +1,324 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Conversor YouTube para MP3</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 800px;
+            margin: 0 auto;
+            background: white;
+            border-radius: 15px;
+            padding: 30px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.2);
+        }
+
+        h1 {
+            text-align: center;
+            color: #333;
+            margin-bottom: 10px;
+            font-size: 2.2em;
+        }
+
+        .subtitle {
+            text-align: center;
+            color: #666;
+            margin-bottom: 30px;
+            font-size: 1.1em;
+        }
+
+        .input-group {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 20px;
+        }
+
+        input[type="text"] {
+            flex: 1;
+            padding: 15px;
+            border: 2px solid #ddd;
+            border-radius: 8px;
+            font-size: 16px;
+            transition: border-color 0.3s;
+        }
+
+        input[type="text"]:focus {
+            outline: none;
+            border-color: #667eea;
+        }
+
+        button {
+            padding: 15px 25px;
+            background: #667eea;
+            color: white;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 16px;
+            font-weight: bold;
+            transition: background 0.3s;
+        }
+
+        button:hover {
+            background: #5a6fd8;
+        }
+
+        button:disabled {
+            background: #ccc;
+            cursor: not-allowed;
+        }
+
+        .status {
+            padding: 15px;
+            border-radius: 8px;
+            margin: 20px 0;
+            text-align: center;
+            font-weight: bold;
+        }
+
+        .queued { background: #fff3cd; color: #856404; }
+        .starting { background: #cce7ff; color: #004085; }
+        .downloading { background: #d1ecf1; color: #0c5460; }
+        .done { background: #d4edda; color: #155724; }
+        .error { background: #f8d7da; color: #721c24; }
+
+        .progress {
+            width: 100%;
+            height: 6px;
+            background: #f0f0f0;
+            border-radius: 3px;
+            margin: 10px 0;
+            overflow: hidden;
+        }
+
+        .progress-bar {
+            height: 100%;
+            background: linear-gradient(90deg, #667eea, #764ba2);
+            width: 0%;
+            transition: width 0.3s;
+        }
+
+        .download-link {
+            display: inline-block;
+            padding: 12px 25px;
+            background: #28a745;
+            color: white;
+            text-decoration: none;
+            border-radius: 8px;
+            margin-top: 10px;
+            font-weight: bold;
+            transition: background 0.3s;
+        }
+
+        .download-link:hover {
+            background: #218838;
+        }
+
+        .instructions {
+            background: #f8f9fa;
+            padding: 20px;
+            border-radius: 8px;
+            margin-top: 30px;
+            border-left: 4px solid #667eea;
+        }
+
+        .instructions h3 {
+            color: #333;
+            margin-bottom: 10px;
+        }
+
+        .instructions ol {
+            margin-left: 20px;
+            color: #555;
+        }
+
+        .instructions li {
+            margin-bottom: 8px;
+        }
+
+        @media (max-width: 600px) {
+            .input-group {
+                flex-direction: column;
+            }
+            
+            button {
+                width: 100%;
+            }
+            
+            .container {
+                padding: 20px;
+                margin: 10px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🎵 Conversor YouTube para MP3</h1>
+        <p class="subtitle">Converta vídeos do YouTube para MP3 de alta qualidade (320kbps)</p>
+
+        <div class="input-group">
+            <input type="text" id="urlInput" placeholder="Cole o link do YouTube aqui...">
+            <button onclick="startDownload()" id="downloadBtn">Converter</button>
+        </div>
+
+        <div id="statusContainer"></div>
+
+        <div class="instructions">
+            <h3>📋 Como usar:</h3>
+            <ol>
+                <li>Copie o link do vídeo do YouTube</li>
+                <li>Cole no campo acima</li>
+                <li>Clique em "Converter"</li>
+                <li>Aguarde o processamento</li>
+                <li>Baixe o arquivo MP3 quando estiver pronto</li>
+            </ol>
+        </div>
+    </div>
+
+    <script>
+        let currentJobId = null;
+        let statusCheckInterval = null;
+
+        async function startDownload() {
+            const url = document.getElementById('urlInput').value.trim();
+            const btn = document.getElementById('downloadBtn');
+            
+            if (!url) {
+                alert('Por favor, cole um link do YouTube');
+                return;
+            }
+
+            btn.disabled = true;
+            btn.textContent = 'Processando...';
+            
+            showStatus('Conectando ao YouTube...', 'starting');
+
+            try {
+                const response = await fetch('/api/download', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({ url: url })
+                });
+
+                const data = await response.json();
+                
+                if (data.error) {
+                    showStatus('Erro: ' + data.error, 'error');
+                    btn.disabled = false;
+                    btn.textContent = 'Converter';
+                    return;
+                }
+
+                currentJobId = data.job_id;
+                showStatus('Download na fila...', 'queued');
+                
+                // Inicia verificação de status
+                statusCheckInterval = setInterval(checkStatus, 2000);
+                
+            } catch (error) {
+                showStatus('Erro de conexão: ' + error.message, 'error');
+                btn.disabled = false;
+                btn.textContent = 'Converter';
+            }
+        }
+
+        async function checkStatus() {
+            if (!currentJobId) return;
+
+            try {
+                const response = await fetch(`/api/status/${currentJobId}`);
+                const job = await response.json();
+
+                if (job.error) {
+                    showStatus('Erro: ' + job.error, 'error');
+                    clearInterval(statusCheckInterval);
+                    resetButton();
+                    return;
+                }
+
+                // Atualiza status
+                showStatus(getStatusMessage(job.status), job.status);
+
+                if (job.status === 'done' && job.file) {
+                    // Download pronto!
+                    showDownloadLink(job.file);
+                    clearInterval(statusCheckInterval);
+                    resetButton();
+                } else if (job.status === 'error') {
+                    showStatus('Erro: ' + job.error, 'error');
+                    clearInterval(statusCheckInterval);
+                    resetButton();
+                }
+
+            } catch (error) {
+                console.error('Erro ao verificar status:', error);
+            }
+        }
+
+        function getStatusMessage(status) {
+            const messages = {
+                'queued': '🕒 Na fila de processamento...',
+                'starting': '🚀 Iniciando download...',
+                'downloading': '📥 Baixando e convertendo...',
+                'done': '✅ Conversão concluída!',
+                'error': '❌ Erro no processamento'
+            };
+            return messages[status] || status;
+        }
+
+        function showStatus(message, statusClass) {
+            const container = document.getElementById('statusContainer');
+            container.innerHTML = `
+                <div class="status ${statusClass}">
+                    ${message}
+                    ${statusClass === 'downloading' ? '<div class="progress"><div class="progress-bar"></div></div>' : ''}
+                </div>
+            `;
+        }
+
+        function showDownloadLink(filename) {
+            const container = document.getElementById('statusContainer');
+            container.innerHTML += `
+                <div style="text-align: center; margin-top: 15px;">
+                    <a href="/download/${filename}" class="download-link" download>
+                        ⬇️ Baixar MP3
+                    </a>
+                </div>
+            `;
+        }
+
+        function resetButton() {
+            const btn = document.getElementById('downloadBtn');
+            btn.disabled = false;
+            btn.textContent = 'Converter';
+        }
+
+        // Enter key support
+        document.getElementById('urlInput').addEventListener('keypress', function(e) {
+            if (e.key === 'Enter') {
+                startDownload();
+            }
+        });
+
+        // Auto-focus no input
+        document.getElementById('urlInput').focus();
+    </script>
+</body>
+</html>
